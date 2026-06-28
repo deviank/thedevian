@@ -182,6 +182,10 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
+  if (event.target.closest("#start-button, #reset-button")) {
+    return;
+  }
+
   event.preventDefault();
   bopBloom(event);
 });
