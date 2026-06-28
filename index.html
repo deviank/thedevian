@@ -1,22 +1,49 @@
 <!DOCTYPE html>
 <html lang="en">
-  <!--   Code By Devian Kapp  TheDevian.com) -->
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    <title>Coming Soon Website Page | thedevian.com</title>
+    <title>Neon Tap Rush</title>
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
-    <header>
-      <div class="content">
-        <p>De3vian</p>
-        <h1>COMING SOON</h1>
-        <hr />
-        <p id="LaunchDate"></p>
-      </div>
-    </header>
+    <main class="app">
+      <section class="panel">
+        <h1>Neon Tap Rush</h1>
+        <p class="subtitle">Click the orb before it escapes. Keep the streak alive.</p>
+
+        <div class="hud">
+          <div class="hud-card">
+            <span>Score</span>
+            <strong id="score">0</strong>
+          </div>
+          <div class="hud-card">
+            <span>Best</span>
+            <strong id="best">0</strong>
+          </div>
+          <div class="hud-card">
+            <span>Combo</span>
+            <strong id="combo">0</strong>
+          </div>
+          <div class="hud-card">
+            <span>Lives</span>
+            <strong id="lives">3</strong>
+          </div>
+          <div class="hud-card">
+            <span>Time</span>
+            <strong id="time">20.0</strong>
+          </div>
+        </div>
+
+        <p id="status">Press Start and chase the glow.</p>
+        <button id="startBtn" type="button">Start Rush</button>
+      </section>
+
+      <section id="arena" aria-label="Game arena">
+        <button id="target" type="button" aria-label="Tap target"></button>
+      </section>
+    </main>
     <script src="js/main.js"></script>
   </body>
 </html>
