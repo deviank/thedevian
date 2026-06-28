@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#0b0f1a" />
+    <title>PULSE — tap. combo. repeat.</title>
+    <style>
+      :root {
+        --bg: #0b0f1a;
+        --fg: #eaf2ff;
+        --muted: #7d8bb0;
+        --accent: #38e8ff;
+        --accent2: #ff4d9d;
+        --good: #6bffb0;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+      html, body { height: 100%; overflow: hidden; }
+      body {
+        background: radial-gradient(120% 120% at 50% -10%, #16203a 0%, var(--bg) 60%);
+        color: var(--fg);
+        font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+        user-select: none;
+        touch-action: manipulation;
+      }
+      #game { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+      .hud {
+        position: fixed; inset: 0; pointer-events: none;
+        padding: max(16px, env(safe-area-inset-top)) 20px 20px;
+        display: flex; flex-direction: column;
+      }
+      .hud-top { display: flex; justify-content: space-between; align-items: flex-start; }
+      .stat { line-height: 1.1; }
+      .stat .label { font-size: 11px; letter-spacing: 3px; color: var(--muted); text-transform: uppercase; }
+      .stat .value { font-size: clamp(28px, 7vw, 48px); font-weight: 700; font-variant-numeric: tabular-nums; }
+      .stat.right { text-align: right; }
+      #combo { color: var(--accent); transition: transform .08s ease; }
+
+      .timebar-wrap { margin-top: auto; height: 10px; border-radius: 99px; background: rgba(255,255,255,.08); overflow: hidden; }
+      #timebar { height: 100%; width: 100%; border-radius: 99px;
+        background: linear-gradient(90deg, var(--accent2), var(--accent));
+        transform-origin: left; transition: background .2s; }
+
+      .overlay {
+        position: fixed; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 18px; text-align: center;
+        background: radial-gradient(80% 80% at 50% 40%, rgba(11,15,26,.6), rgba(11,15,26,.92));
+        backdrop-filter: blur(6px); z-index: 10; padding: 24px;
+      }
+      .overlay.hidden { display: none; }
+      .title { font-size: clamp(54px, 16vw, 130px); font-weight: 800; letter-spacing: 8px;
+        background: linear-gradient(90deg, var(--accent), var(--accent2));
+        -webkit-background-clip: text; background-clip: text; color: transparent;
+        filter: drop-shadow(0 6px 30px rgba(56,232,255,.35)); }
+      .tagline { color: var(--muted); letter-spacing: 4px; text-transform: uppercase; font-size: 13px; }
+      .big { font-size: clamp(40px, 11vw, 80px); font-weight: 800; }
+      .sub { color: var(--muted); font-size: 14px; letter-spacing: 2px; }
+      .best { color: var(--good); font-size: 18px; letter-spacing: 2px; }
+      .new-best { color: var(--accent2); font-weight: 700; animation: pop .5s ease; }
+      @keyframes pop { 0%{transform:scale(.6);opacity:0} 60%{transform:scale(1.15)} 100%{transform:scale(1)} }
+
+      .btn {
+        pointer-events: auto; cursor: pointer; margin-top: 6px;
+        font: inherit; font-weight: 700; letter-spacing: 3px; text-transform: uppercase;
+        color: var(--bg); background: linear-gradient(90deg, var(--accent), var(--accent2));
+        border: 0; border-radius: 99px; padding: 16px 44px; font-size: 16px;
+        box-shadow: 0 10px 40px rgba(56,232,255,.35); transition: transform .1s ease, filter .2s;
+      }
+      .btn:hover { filter: brightness(1.08); }
+      .btn:active { transform: scale(.95); }
+      .hint { color: var(--muted); font-size: 12px; letter-spacing: 2px; max-width: 320px; line-height: 1.6; }
+      .credit { position: fixed; bottom: 10px; width: 100%; text-align: center;
+        color: #34406b; font-size: 11px; letter-spacing: 2px; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div class="hud" aria-hidden="true">
+      <div class="hud-top">
+        <div class="stat">
+          <div class="label">Score</div>
+          <div class="value" id="score">0</div>
+        </div>
+        <div class="stat right">
+          <div class="label">Combo</div>
+          <div class="value" id="combo">x1</div>
+        </div>
+      </div>
+      <div class="timebar-wrap"><div id="timebar"></div></div>
+    </div>
+
+    <div class="overlay" id="startScreen">
+      <div class="title">PULSE</div>
+      <div class="tagline">tap · combo · repeat</div>
+      <button class="btn" id="startBtn">Play</button>
+      <div class="best" id="startBest"></div>
+      <div class="hint">Tap the glowing orbs before they fade. Chain hits fast to build your combo. Don't let the bar run out.</div>
+    </div>
+
+    <div class="overlay hidden" id="overScreen">
+      <div class="sub">Run over</div>
+      <div class="big" id="finalScore">0</div>
+      <div class="best" id="overBest"></div>
+      <button class="btn" id="retryBtn">One more</button>
+      <div class="hint" id="overHint"></div>
+    </div>
+
+    <div class="credit">made with no sleep · move fast</div>
+
+    <script>
+      (() => {
+        const canvas = document.getElementById("game");
+        const ctx = canvas.getContext("2d");
+        const $ = (id) => document.getElementById(id);
+        const scoreEl = $("score"), comboEl = $("combo"), timebarEl = $("timebar");
+        const startScreen = $("startScreen"), overScreen = $("overScreen");
+
+        let DPR = 1, W = 0, H = 0;
+        function resize() {
+          DPR = Math.min(window.devicePixelRatio || 1, 2);
+          W = window.innerWidth; H = window.innerHeight;
+          canvas.width = W * DPR; canvas.height = H * DPR;
+          canvas.style.width = W + "px"; canvas.style.height = H + "px";
+          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        }
+        window.addEventListener("resize", resize); resize();
+
+        const BEST_KEY = "pulse_best";
+        const getBest = () => parseInt(localStorage.getItem(BEST_KEY) || "0", 10);
+        const setBest = (v) => localStorage.setItem(BEST_KEY, String(v));
+
+        // ---- audio (Web Audio, no assets) ----
+        let actx = null;
+        function blip(freq, type = "sine", dur = 0.12, gain = 0.18) {
+          if (!actx) return;
+          const o = actx.createOscillator(), g = actx.createGain();
+          o.type = type; o.frequency.value = freq;
+          o.connect(g); g.connect(actx.destination);
+          const t = actx.currentTime;
+          g.gain.setValueAtTime(0, t);
+          g.gain.linearRampToValueAtTime(gain, t + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.start(t); o.stop(t + dur);
+        }
+
+        // ---- game state ----
+        const state = {
+          running: false, score: 0, combo: 0, maxCombo: 0,
+          time: 1, // 0..1 fraction of timebar
+          orbs: [], particles: [], rings: [],
+          spawnTimer: 0, spawnGap: 0.9, elapsed: 0,
+          shake: 0, hue: 195, last: 0,
+        };
+
+        const rand = (a, b) => a + Math.random() * (b - a);
+        const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+        function difficulty() {
+          // ramps over ~90s
+          const t = state.elapsed;
+          return {
+            spawnGap: clamp(0.95 - t * 0.012, 0.32, 0.95),
+            life: clamp(2.0 - t * 0.02, 0.85, 2.0),
+            radius: clamp(48 - t * 0.18, 24, 48),
+            drain: clamp(0.07 + t * 0.0016, 0.07, 0.18), // timebar per second
+          };
+        }
+
+        function spawnOrb() {
+          const d = difficulty();
+          const r = d.radius;
+          const pad = r + 24;
+          state.orbs.push({
+            x: rand(pad, W - pad),
+            y: rand(pad + 70, H - pad - 40),
+            r, life: d.life, age: 0,
+            hue: (state.hue + rand(-20, 20)) % 360,
+          });
+        }
+
+        function burst(x, y, hue, n) {
+          for (let i = 0; i < n; i++) {
+            const a = rand(0, Math.PI * 2), s = rand(60, 360);
+            state.particles.push({
+              x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+              life: rand(0.4, 0.9), age: 0, r: rand(2, 5), hue,
+            });
+          }
+        }
+
+        function reset() {
+          state.running = true; state.score = 0; state.combo = 0; state.maxCombo = 0;
+          state.time = 1; state.orbs = []; state.particles = []; state.rings = [];
+          state.spawnTimer = 0; state.elapsed = 0; state.shake = 0; state.hue = 195;
+          updateHud();
+        }
+
+        function updateHud() {
+          scoreEl.textContent = state.score;
+          comboEl.textContent = "x" + (state.combo + 1);
+          timebarEl.style.transform = `scaleX(${clamp(state.time, 0, 1)})`;
+          comboEl.style.transform = `scale(${1 + Math.min(state.combo, 30) * 0.012})`;
+        }
+
+        function hit(orb) {
+          state.combo++;
+          state.maxCombo = Math.max(state.maxCombo, state.combo);
+          const pts = 10 * (state.combo); // combo multiplier
+          state.score += pts;
+          state.time = clamp(state.time + 0.10, 0, 1);
+          state.shake = Math.min(state.shake + 6, 22);
+          state.hue = (state.hue + 14) % 360;
+          burst(orb.x, orb.y, orb.hue, 18 + Math.min(state.combo, 24));
+          state.rings.push({ x: orb.x, y: orb.y, r: orb.r, age: 0, life: 0.5, hue: orb.hue });
+          blip(330 + Math.min(state.combo, 40) * 28, "triangle", 0.14, 0.16);
+          updateHud();
+        }
+
+        function missOrb(orb) {
+          state.combo = 0;
+          state.time = clamp(state.time - 0.10, 0, 1);
+          state.shake = Math.min(state.shake + 4, 16);
+          blip(120, "sawtooth", 0.18, 0.1);
+          updateHud();
+        }
+
+        function gameOver() {
+          state.running = false;
+          const best = getBest();
+          const isBest = state.score > best;
+          if (isBest) setBest(state.score);
+          $("finalScore").textContent = state.score;
+          $("overBest").innerHTML = isBest
+            ? `<span class="new-best">NEW BEST!</span>`
+            : `Best ${best}`;
+          $("overHint").textContent = `Max combo x${state.maxCombo + 1} · ${Math.floor(state.elapsed)}s survived`;
+          overScreen.classList.remove("hidden");
+          blip(180, "sine", 0.5, 0.12); setTimeout(() => blip(120, "sine", 0.6, 0.12), 120);
+        }
+
+        function pointer(px, py) {
+          if (!state.running) return;
+          let hitOne = false;
+          for (let i = state.orbs.length - 1; i >= 0; i--) {
+            const o = state.orbs[i];
+            const grow = o.age < 0.15 ? o.age / 0.15 : 1;
+            const rr = o.r * grow + 14; // forgiving radius
+            if ((px - o.x) ** 2 + (py - o.y) ** 2 <= rr * rr) {
+              state.orbs.splice(i, 1); hit(o); hitOne = true; break;
+            }
+          }
+          if (!hitOne) {
+            state.combo = 0; // breaking the chain on a miss-tap
+            state.shake = Math.min(state.shake + 3, 14);
+            updateHud();
+          }
+        }
+
+        canvas.addEventListener("pointerdown", (e) => {
+          const rect = canvas.getBoundingClientRect();
+          pointer(e.clientX - rect.left, e.clientY - rect.top);
+        });
+
+        function update(dt) {
+          if (!state.running) return;
+          state.elapsed += dt;
+          const d = difficulty();
+
+          state.time -= d.drain * dt;
+          if (state.time <= 0) { state.time = 0; gameOver(); return; }
+
+          state.spawnTimer -= dt;
+          if (state.spawnTimer <= 0) { spawnOrb(); state.spawnTimer = d.spawnGap; }
+
+          for (let i = state.orbs.length - 1; i >= 0; i--) {
+            const o = state.orbs[i]; o.age += dt;
+            if (o.age >= o.life) { state.orbs.splice(i, 1); missOrb(o); }
+          }
+          for (let i = state.particles.length - 1; i >= 0; i--) {
+            const p = state.particles[i]; p.age += dt;
+            if (p.age >= p.life) { state.particles.splice(i, 1); continue; }
+            p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.94; p.vy *= 0.94;
+          }
+          for (let i = state.rings.length - 1; i >= 0; i--) {
+            const r = state.rings[i]; r.age += dt;
+            if (r.age >= r.life) state.rings.splice(i, 1);
+          }
+          state.shake *= Math.pow(0.001, dt);
+          timebarEl.style.transform = `scaleX(${clamp(state.time, 0, 1)})`;
+        }
+
+        function draw() {
+          ctx.clearRect(0, 0, W, H);
+          let ox = 0, oy = 0;
+          if (state.shake > 0.2) { ox = rand(-state.shake, state.shake); oy = rand(-state.shake, state.shake); }
+          ctx.save(); ctx.translate(ox, oy);
+
+          // expanding rings (hit feedback)
+          for (const r of state.rings) {
+            const t = r.age / r.life;
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.r + t * 70, 0, Math.PI * 2);
+            ctx.strokeStyle = `hsla(${r.hue},100%,70%,${(1 - t) * 0.6})`;
+            ctx.lineWidth = 3 * (1 - t); ctx.stroke();
+          }
+
+          // orbs
+          for (const o of state.orbs) {
+            const grow = o.age < 0.15 ? o.age / 0.15 : 1;
+            const fade = o.age > o.life - 0.4 ? clamp((o.life - o.age) / 0.4, 0, 1) : 1;
+            const pulse = 1 + Math.sin(state.elapsed * 8 + o.x) * 0.04;
+            const rr = o.r * grow * pulse;
+            const g = ctx.createRadialGradient(o.x, o.y, rr * 0.2, o.x, o.y, rr);
+            g.addColorStop(0, `hsla(${o.hue},100%,75%,${fade})`);
+            g.addColorStop(0.6, `hsla(${o.hue},100%,55%,${fade * 0.6})`);
+            g.addColorStop(1, `hsla(${o.hue},100%,50%,0)`);
+            ctx.beginPath(); ctx.arc(o.x, o.y, rr, 0, Math.PI * 2);
+            ctx.fillStyle = g; ctx.fill();
+            ctx.beginPath(); ctx.arc(o.x, o.y, rr * 0.55, 0, Math.PI * 2);
+            ctx.fillStyle = `hsla(${o.hue},100%,92%,${fade})`; ctx.fill();
+          }
+
+          // particles
+          for (const p of state.particles) {
+            const t = 1 - p.age / p.life;
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.r * t, 0, Math.PI * 2);
+            ctx.fillStyle = `hsla(${p.hue},100%,70%,${t})`; ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        function loop(ts) {
+          const dt = Math.min((ts - state.last) / 1000 || 0, 0.05);
+          state.last = ts;
+          update(dt); draw();
+          requestAnimationFrame(loop);
+        }
+
+        function start() {
+          if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
+          if (actx && actx.state === "suspended") actx.resume();
+          startScreen.classList.add("hidden");
+          overScreen.classList.add("hidden");
+          reset();
+        }
+
+        $("startBtn").addEventListener("click", start);
+        $("retryBtn").addEventListener("click", start);
+        window.addEventListener("keydown", (e) => {
+          if (e.code === "Space" || e.code === "Enter") {
+            if (!state.running) start();
+          }
+        });
+
+        const best = getBest();
+        $("startBest").textContent = best ? `Best ${best}` : "";
+
+        state.last = performance.now();
+        requestAnimationFrame(loop);
+      })();
+    </script>
+  </body>
+</html>
