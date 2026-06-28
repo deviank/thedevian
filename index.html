@@ -1,22 +1,68 @@
 <!DOCTYPE html>
 <html lang="en">
-  <!--   Code By Devian Kapp  TheDevian.com) -->
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-    <title>Coming Soon Website Page | thedevian.com</title>
+    <title>Bop Bloom | Tiny Addictive Toy</title>
     <link rel="stylesheet" href="css/style.css" />
   </head>
   <body>
-    <header>
-      <div class="content">
-        <p>De3vian</p>
-        <h1>COMING SOON</h1>
-        <hr />
-        <p id="LaunchDate"></p>
-      </div>
-    </header>
+    <main class="toy-shell" aria-labelledby="game-title">
+      <section class="hero">
+        <p class="eyebrow">30 second dopamine sprint</p>
+        <h1 id="game-title">Bop Bloom</h1>
+        <p class="intro">
+          Tap the pulsing bloom as fast as you can. Keep your streak alive to
+          grow combos, pop particles, and chase your best score.
+        </p>
+      </section>
+
+      <section class="scoreboard" aria-label="Game stats">
+        <div class="stat-card">
+          <span class="stat-label">Score</span>
+          <strong id="score">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Combo</span>
+          <strong id="combo">x1</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Time</span>
+          <strong id="time">30</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Best</span>
+          <strong id="best-score">0</strong>
+        </div>
+      </section>
+
+      <section class="play-card">
+        <div class="playfield" id="playfield" aria-live="polite">
+          <button
+            class="bloom"
+            id="bloom"
+            type="button"
+            aria-label="Bop the bloom"
+          >
+            <span></span>
+          </button>
+          <div class="toast" id="toast">Press start to bloom.</div>
+        </div>
+
+        <div class="controls">
+          <button class="primary-button" id="start-button" type="button">
+            Start round
+          </button>
+          <button class="ghost-button" id="reset-button" type="button">
+            Reset best
+          </button>
+        </div>
+      </section>
+
+      <p class="tip">Keyboard friendly: press Space or Enter to bop.</p>
+    </main>
+
     <script src="js/main.js"></script>
   </body>
 </html>
